@@ -87,7 +87,17 @@ jobs:
 
       - name: Check the module is listed hidden
         run: |
-          curl -sf "${{ matrix.host }}/api/v1/modules?includeHidden=true" \
-            | jq -e 'any(.modules[]; .moduleId == env.MODULE_ID and .hidden == true)' > /dev/null
-          curl -sf "${{ matrix.host }}/api/v1/modules" \
-            | jq -e 'all(.modules[]; .moduleId != env.MODULE_ID)' > /dev/null
+          # The anonymous list is cached (`public, max-age=300`) and the service rejects unknown
+          # query parameters, so there is no cache-buster: retry until the publish shows.
+          for attempt in 1 2 3 4 5; do
+            if curl -sf "${{ matrix.host }}/api/v1/modules?includeHidden=true" \
+                | jq -e 'any(.modules[]; .moduleId == env.MODULE_ID and .hidden == true)' > /dev/null \
+              && curl -sf "${{ matrix.host }}/api/v1/modules" \
+                | jq -e 'all(.modules[]; .moduleId != env.MODULE_ID)' > /dev/null; then
+              exit 0
+            fi
+            echo "Attempt ${attempt}/5: ${MODULE_ID} is not yet listed hidden"
+            if [ "$attempt" -lt 5 ]; then sleep 10; fi
+          done
+          echo "::error::${MODULE_ID} is not listed hidden on ${{ matrix.host }} after 5 attempts"
+          exit 1
