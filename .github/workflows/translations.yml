@@ -2,6 +2,9 @@
 # against. The managed and tenant seed layers under seed/ are NOT published here: they are
 # gated on an Extenda IAM grant that no CI service account holds, so they go through the
 # publishing page at #/admin, which loads a seed file straight into its editor.
+#
+# The module is published hidden: it stays out of `GET /api/v1/modules`, so the Translations
+# app's module list shows only real modules, while its translations remain readable by id.
 name: Translations
 
 # Deliberately not filtered on `translations/**`. Publishing is part of what a deploy
@@ -50,6 +53,7 @@ jobs:
           module-id: ${{ env.MODULE_ID }}
           path: ${{ env.TRANSLATIONS_PATH }}
           environment: staging
+          hidden: 'true'
           dry-run: 'true'
 
   publish:
@@ -72,6 +76,7 @@ jobs:
           module-id: ${{ env.MODULE_ID }}
           path: ${{ env.TRANSLATIONS_PATH }}
           environment: ${{ matrix.environment }}
+          hidden: 'true'
 
       - name: Read the module back anonymously
         run: |
@@ -79,3 +84,20 @@ jobs:
           echo "$body" | jq .
           echo "$body" | jq -e '.layer == "resolved"' > /dev/null
           echo "$body" | jq -e '.entries["cart.count"] | contains("plural")' > /dev/null
+
+      - name: Check the module is listed hidden
+        run: |
+          # Retried to ride out transient errors right after the publish. No cache-buster: the
+          # service answers an unknown query parameter with 400.
+          for attempt in 1 2 3 4 5; do
+            if curl -sf "${{ matrix.host }}/api/v1/modules?includeHidden=true" \
+                | jq -e 'any(.modules[]; .moduleId == env.MODULE_ID and .hidden == true)' > /dev/null \
+              && curl -sf "${{ matrix.host }}/api/v1/modules" \
+                | jq -e 'all(.modules[]; .moduleId != env.MODULE_ID)' > /dev/null; then
+              exit 0
+            fi
+            echo "Attempt ${attempt}/5: ${MODULE_ID} is not yet listed hidden"
+            if [ "$attempt" -lt 5 ]; then sleep 10; fi
+          done
+          echo "::error::${MODULE_ID} is not listed hidden on ${{ matrix.host }} after 5 attempts"
+          exit 1
