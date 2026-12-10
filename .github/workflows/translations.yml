@@ -87,8 +87,8 @@ jobs:
 
       - name: Check the module is listed hidden
         run: |
-          # The anonymous list is cached (`public, max-age=300`) and the service rejects unknown
-          # query parameters, so there is no cache-buster: retry until the publish shows.
+          # Retried to ride out transient errors right after the publish. No cache-buster: the
+          # service answers an unknown query parameter with 400.
           for attempt in 1 2 3 4 5; do
             if curl -sf "${{ matrix.host }}/api/v1/modules?includeHidden=true" \
                 | jq -e 'any(.modules[]; .moduleId == env.MODULE_ID and .hidden == true)' > /dev/null \
