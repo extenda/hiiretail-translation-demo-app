@@ -13,6 +13,9 @@ name: Translations
 # every release does not invalidate every client's cached copy. The read-back below then
 # proves on every single deploy that the copy the app serves is the copy this repository
 # published.
+#
+# The module is published hidden, so it stays out of `GET /api/v1/modules` but can still be
+# read by id.
 on:
   push:
     branches:
@@ -50,6 +53,7 @@ jobs:
           module-id: ${{ env.MODULE_ID }}
           path: ${{ env.TRANSLATIONS_PATH }}
           environment: staging
+          hidden: 'true'
           dry-run: 'true'
 
   publish:
@@ -72,6 +76,7 @@ jobs:
           module-id: ${{ env.MODULE_ID }}
           path: ${{ env.TRANSLATIONS_PATH }}
           environment: ${{ matrix.environment }}
+          hidden: 'true'
 
       - name: Read the module back anonymously
         run: |
